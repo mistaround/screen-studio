@@ -1,0 +1,34 @@
+Third-party components
+
+FFmpeg is not bundled in this source repository. Download it separately from
+https://ffmpeg.org/download.html and follow the chosen build's license.
+
+MSDisplay SDK: not redistributed. Loaded from the user's existing JONSBO-AIO installation.
+DS916 serial frame format reference: https://github.com/mike-novotny/sensor-panel
+
+Theme design references (v1.1):
+InfoPanel: https://github.com/habibrehmansg/infopanel
+Turing Smart Screen theme gallery: https://github.com/mathoudebine/turing-smart-screen-python/blob/main/res/themes/themes.md
+These projects were consulted for general ideas: sensor cards, radial gauges,
+segmented bars, terminal dashboards, and independent display profiles.
+The five Screen Studio layouts and procedural backgrounds in Themes.cs are
+original implementations. No third-party theme art, fonts, or source code
+were copied into this theme pack. Windows-installed fonts are used.
+
+Asuka / EVA theme (v1.2):
+The illustrations in themes/assets/asuka-square.png and asuka-wide.png
+were generated with the built-in image generation tool for this personal
+theme request. They depict Asuka Langley / Evangelion fan art and are not
+official licensed artwork. Generation prompts are recorded in
+themes/assets/generation-prompts.txt. Real monitoring data is drawn by
+Screen Studio; illustration assets contain no baked-in sensor readings.
+
+Lighting wire-format reference (v1.3):
+https://github.com/CalcProgrammer1/OpenRGB/tree/master/Controllers/GigabyteRGBFusion2USBController
+OpenRGB documents the ITE IT5711 HID identity, static-effect and commit reports.
+Lighting.cs is an independently written C# Windows HID client using this packet format.
+No OpenRGB executable, libraries or copied implementation are bundled.
+The client is restricted to VID 048D / PID 5711, usage FF89:CC, and the verified
+IT5711-GIGABYTE firmware family. Only identity and volatile static-effect/commit
+commands are enabled. No calibration, LED-count, firmware or flash-write commands.
+

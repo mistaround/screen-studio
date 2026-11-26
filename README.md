@@ -87,4 +87,3 @@ Build.cmd               Windows x64 编译脚本
 明日香 / EVA 插画是为个人主题生成的同人图，非官方素材；角色及作品相关权利归原权利人，MIT 代码许可不授予这些第三方角色权利。没有使用此主题时，其他五套主题不依赖这些插画。
 
 参考项目：[OpenRGB](https://github.com/CalcProgrammer1/OpenRGB) 的 IT5711 协议、[sensor-panel](https://github.com/mike-novotny/sensor-panel) 的侧屏通信、[InfoPanel](https://github.com/habibrehmansg/infopanel) 与 [Turing Smart Screen](https://github.com/mathoudebine/turing-smart-screen-python) 的仪表盘设计思路。具体说明见 [THIRD-PARTY.txt](THIRD-PARTY.txt)。
-

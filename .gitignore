@@ -1,0 +1,13 @@
+*.exe
+*.dll
+*.pdb
+*.log
+*.tmp
+settings.json
+engine/config.json
+engine/stop.flag
+live/
+interface-preview.png
+.vs/
+bin/
+obj/

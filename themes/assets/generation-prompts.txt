@@ -1,0 +1,11 @@
+Mode: built-in image_gen tool, 2026-11-23. No CLI/API fallback used.
+
+Square asset: asuka-square.png
+Prompt:
+Create a square anime character portrait of Asuka Langley from Neon Genesis Evangelion. Head and face only, orange hair, blue eyes, red hair clips, a confident smile. Crisp cel-shaded illustration with warm red and orange lighting. Place her face in the upper right half, surrounded by flowing hair. Abstract red, orange and black geometric background with a large dark empty area along the left edge and bottom edge, suitable for a computer dashboard wallpaper. No text or numbers. Square image.
+
+Wide asset: asuka-wide.png
+Prompt:
+Create an ultrawide horizontal anime wallpaper banner, approximately 4:1 aspect ratio, intended for a 1920x462 computer case display. Asuka Langley from Neon Genesis Evangelion, recognizable orange hair, blue eyes, red hair clips, confident expression. Head-and-shoulders portrait at the far LEFT quarter of the panoramic composition, face fully visible, hair flowing a little toward the center. Beautiful crisp cel-shaded anime illustration, rich vermilion reds, orange highlights, charcoal blacks, subtle red rim light. The RIGHT two-thirds of the entire banner must be mostly very dark charcoal negative space with subtle red diagonal mecha hangar geometry and a faint red EVA Unit-02 silhouette at the far right, so live monitoring numbers can be drawn there by software. Bold angular red border accents, balanced cinematic framing. No text, no numerals, no logos, no watermark, no graphs, no UI widgets. Full image edge-to-edge, wide panoramic banner.
+
+The app fits the generated assets to each panel at runtime and draws live data separately.
