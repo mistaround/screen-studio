@@ -19,7 +19,7 @@ Windows 原生双屏工作台：为 **JONSBO TX-360A 水冷屏 + DS916 侧屏**�
 - 时钟、日期、自定义文字、CPU / RAM 占用、网络流量、NVIDIA GPU 占用及温度。
 - 实时预览、拖入素材、系统托盘、配置导入导出。
 - 主板灯光：预设/自选颜色、0–100% 亮度、关灯、跟随任一屏幕主题配色。
-- 可选择在打开 App 时恢复显示或灯光；不会自行创建 Windows 开机启动项。
+- 可选择登录 Windows 后自启动、最小化到托盘，以及恢复双屏和灯光。
 
 ## 已验证硬件
 
@@ -48,6 +48,14 @@ C:\Program Files (x86)\JONSBO-AIO\dll\x64\MSDISPLAYSDKWRRAPER.dll
 ```
 
 如果安装路径不同，修改 `ScreenStudio.cs` 中 `WriteBridgeConfig()` 的 `sdk` 路径后重新编译。`engine/config.json` 由 App 自动生成，直接编辑会被覆盖。
+
+## 开机自启动
+
+点击顶部“开机启动”，勾选“登录 Windows 后自动启动 Screen Studio”，按需启用自动显示和最小化到托盘，再保存。取消勾选并保存即可移除启动项。仅当前 Windows 用户生效，通常无需管理员权限。
+
+`Startup.cs` 使用 HKCU Run 启动项、带引号的绝对程序路径及 `--autostart` 参数；登录后等待 10 秒再连接设备。灯光沿用灯光页的启动恢复设置。导入配置不会注册启动项，移动目录后需重新保存启动设置。已有实例运行时，自启动实例静默退出。
+
+参考：[Microsoft Run / RunOnce 文档](https://learn.microsoft.com/en-us/windows/win32/setupapi/run-and-runonce-registry-keys)。任务管理器中手动禁用启动项或组织策略可能阻止启动；保存成功表示启动项已写入，不代表已经过重启验证。
 
 ## 机箱灯光联动
 

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Linq;
 using System.Collections.Generic;
@@ -20,7 +20,7 @@ public class ScreenSettings {
  public List<string> files=new List<string>();
 }
 public class AppSettings {
- public int fps=5; public bool startOnOpen=false;
+ public int fps=5; public bool startOnOpen=false; public bool startupToTray=true;
  public LightingSettings lighting=new LightingSettings();
  public ScreenSettings aio=new ScreenSettings {rotation=90};
  public ScreenSettings side=new ScreenSettings {rotation=270};
@@ -160,14 +160,14 @@ public sealed class DisplayEditor : UserControl {
 public sealed class Studio : Form {
  readonly string root=AppDomain.CurrentDomain.BaseDirectory;AppSettings settings;Sensors sensors=new Sensors();DisplayEditor aio,side;LightingPanel lighting;bool importing;
  System.Windows.Forms.Timer renderTimer=new System.Windows.Forms.Timer(),sampleTimer=new System.Windows.Forms.Timer(),saveTimer=new System.Windows.Forms.Timer();
- string bridgeSignature="";Label status;Button start,stop;NumericUpDown fps;CheckBox auto;Process bridge;NotifyIcon tray;bool closing,starting;int samples;
+ string bridgeSignature="";Label status;Button start,stop;NumericUpDown fps;CheckBox auto;Process bridge;NotifyIcon tray;bool closing,starting,launchAtLogon;int samples;
  readonly JavaScriptSerializer json=new JavaScriptSerializer();
- public Studio(bool testing=false){Text="Screen Studio · 双屏工作台";Width=1180;Height=900;MinimumSize=new Size(1050,780);StartPosition=FormStartPosition.CenterScreen;BackColor=Color.FromArgb(14,20,31);ForeColor=Color.FromArgb(228,237,247);Font=new Font("Microsoft YaHei UI",9);AutoScaleMode=AutoScaleMode.Dpi;
+ public Studio(bool testing=false,bool startup=false){launchAtLogon=startup;Text="Screen Studio · 双屏工作台";Width=1180;Height=900;MinimumSize=new Size(1050,780);StartPosition=FormStartPosition.CenterScreen;BackColor=Color.FromArgb(14,20,31);ForeColor=Color.FromArgb(228,237,247);Font=new Font("Microsoft YaHei UI",9);AutoScaleMode=AutoScaleMode.Dpi;
   try{settings=json.Deserialize<AppSettings>(File.ReadAllText(Path.Combine(root,"settings.json")));}catch{settings=new AppSettings();}if(settings==null)settings=new AppSettings();settings.fps=Math.Max(1,Math.Min(15,settings.fps));if(testing)settings.startOnOpen=false;
   var layout=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=3};layout.RowStyles.Add(new RowStyle(SizeType.Absolute,112));layout.RowStyles.Add(new RowStyle(SizeType.Percent,100));layout.RowStyles.Add(new RowStyle(SizeType.Absolute,66));Controls.Add(layout);
   var header=new FlowLayoutPanel{Dock=DockStyle.Fill,Padding=new Padding(18,12,8,8),WrapContents=true};header.Controls.Add(new Label{Text="SCREEN STUDIO",Width=230,Height=46,Font=new Font("Segoe UI",20,FontStyle.Bold)});
   start=Btn("开始显示",StartOutput);stop=Btn("停止显示",StopOutput);header.Controls.Add(start);header.Controls.Add(stop);header.Controls.Add(Btn("导出配置",Export));header.Controls.Add(Btn("导入配置",Import));header.Controls.Add(Btn("打开素材目录",()=>Process.Start("explorer.exe",root)));
-  header.Controls.Add(Btn("主题库 · "+ThemeCatalog.Names.Length+" 套",()=>ThemeCatalog.Gallery(this,sensors,ApplyTheme)));header.Controls.Add(new Label{Text="FPS",AutoSize=true,Margin=new Padding(15,12,3,0)});fps=new NumericUpDown{Minimum=1,Maximum=15,Value=Math.Max(1,Math.Min(15,settings.fps)),Width=50,Margin=new Padding(3,8,3,0)};header.Controls.Add(fps);layout.Controls.Add(header,0,0);
+  header.Controls.Add(Btn("主题库 · "+ThemeCatalog.Names.Length+" 套",()=>ThemeCatalog.Gallery(this,sensors,ApplyTheme)));header.Controls.Add(Btn("开机启动",ConfigureStartup));header.Controls.Add(new Label{Text="FPS",AutoSize=true,Margin=new Padding(15,12,3,0)});fps=new NumericUpDown{Minimum=1,Maximum=15,Value=Math.Max(1,Math.Min(15,settings.fps)),Width=50,Margin=new Padding(3,8,3,0)};header.Controls.Add(fps);layout.Controls.Add(header,0,0);
   var tabs=new TabControl{Dock=DockStyle.Fill};var t1=new TabPage("水冷屏 · TX-360A");var t2=new TabPage("侧屏 · DS916");aio=new DisplayEditor("水冷屏",480,480,settings.aio,root,sensors,()=>settings.fps);side=new DisplayEditor("侧屏",1920,462,settings.side,root,sensors,()=>settings.fps);t1.Controls.Add(aio);t2.Controls.Add(side);tabs.TabPages.Add(t1);tabs.TabPages.Add(t2);layout.Controls.Add(tabs,0,1);
   settings.lighting=settings.lighting??new LightingSettings();settings.lighting.Normalize();
   lighting=new LightingPanel(settings.lighting,i=>i==1?side.Theme.Text:aio.Theme.Text,value=>{settings.lighting=value;Save();},root);var t3=new TabPage("机箱灯光");t3.Controls.Add(lighting);tabs.TabPages.Add(t3);
@@ -177,11 +177,20 @@ public sealed class Studio : Form {
   saveTimer.Interval=800;saveTimer.Tick+=(s,e)=>{saveTimer.Stop();Save();if(bridge!=null&&bridgeSignature!=TransportSignature()){StopOutput();StartOutput();}};
   tray=new NotifyIcon{Icon=SystemIcons.Application,Text="Screen Studio",Visible=true};var menu=new ContextMenuStrip();menu.Items.Add("打开工作台",null,(s,e)=>Restore());menu.Items.Add("开始显示",null,(s,e)=>StartOutput());menu.Items.Add("停止显示",null,(s,e)=>StopOutput());menu.Items.Add("退出",null,(s,e)=>{closing=true;Close();});tray.ContextMenuStrip=menu;tray.DoubleClick+=(s,e)=>Restore();
   Resize+=(s,e)=>{if(WindowState==FormWindowState.Minimized)Hide();};FormClosing+=(s,e)=>{closing=true;renderTimer.Stop();sampleTimer.Stop();saveTimer.Stop();Save();StopOutput();tray.Visible=false;tray.Dispose();sensors.Dispose();};
-  Shown+=(s,e)=>{Render();if(settings.startOnOpen)StartOutput();if(!testing)lighting.RestoreOnOpen();};
+  Shown+=(s,e)=>{Render();Action resume=()=>{if(closing)return;if(settings.startOnOpen)StartOutput();if(!testing)lighting.RestoreOnOpen();};if(startup&&!testing){if(settings.startupToTray){WindowState=FormWindowState.Minimized;Hide();}var delay=new System.Windows.Forms.Timer{Interval=10000};delay.Tick+=(a,b)=>{delay.Stop();delay.Dispose();resume();};FormClosed+=(a,b)=>delay.Dispose();delay.Start();}else resume();};
  }
  Button Btn(string text,Action action){var b=new Button{Text=text,AutoSize=true,Height=38,Margin=new Padding(6,3,6,0),BackColor=Color.FromArgb(31,56,77),ForeColor=ForeColor,FlatStyle=FlatStyle.Flat};b.Click+=(s,e)=>action();return b;}
+ void ConfigureStartup(){
+  try{using(var dialog=new Form{Text="开机启动",Size=new Size(540,300),StartPosition=FormStartPosition.CenterParent,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false,Font=Font}){
+   var enabled=new CheckBox{Text="登录 Windows 后自动启动 Screen Studio",Checked=StartupRegistration.Enabled,AutoSize=true,Left=22,Top=22};
+   var display=new CheckBox{Text="打开 App 后自动开始双屏显示",Checked=auto.Checked,AutoSize=true,Left=22,Top=62};
+   var hidden=new CheckBox{Text="开机启动时最小化到系统托盘",Checked=settings.startupToTray,AutoSize=true,Left=22,Top=102};
+   dialog.Controls.AddRange(new Control[]{enabled,display,hidden,new Label{Text="仅当前 Windows 用户生效；登录后等待 10 秒再连接设备。\n灯光沿用“机箱灯光”页中的启动恢复开关。\n移动 App 目录后，请重新保存开机启动设置。",Left=22,Top=140,Width=490,Height=65}});
+   var save=new Button{Text="保存",Left=410,Top=215,Width=85};dialog.Controls.Add(save);save.Click+=(s,e)=>{try{StartupRegistration.Set(enabled.Checked,Application.ExecutablePath);settings.startupToTray=hidden.Checked;auto.Checked=display.Checked;Save();Status(enabled.Checked?"已启用登录 Windows 后自动启动":"已关闭开机启动");dialog.Close();}catch(Exception ex){MessageBox.Show(dialog,ex.Message,"无法保存启动项");}};dialog.ShowDialog(this);
+  }}catch(Exception e){MessageBox.Show(this,e.Message,"无法读取启动项");}
+ }
  void ApplyTheme(string name){aio.Theme.SelectedItem=name;side.Theme.SelectedItem=name;Save();Render();Status("已应用双屏主题："+name+" · 各屏也可独立选择");}
- void Restore(){Show();WindowState=FormWindowState.Normal;Activate();}
+ void Restore(){launchAtLogon=false;Show();WindowState=FormWindowState.Normal;Activate();}
  void Changed(){saveTimer.Stop();saveTimer.Start();if(lighting!=null&&!importing)lighting.ThemeChanged();}
  void Save(){try{aio.Sync();side.Sync();settings.fps=(int)fps.Value;settings.startOnOpen=auto.Checked;AtomicText(Path.Combine(root,"settings.json"),json.Serialize(settings));}catch(Exception e){Status("保存失败："+e.Message);}}
  void Status(string s){status.Text=s;}
@@ -195,16 +204,16 @@ public sealed class Studio : Form {
    string log=Path.Combine(root,"last-session.log");File.WriteAllText(log,DateTime.Now.ToString("s")+Environment.NewLine);
    var p=new Process();p.StartInfo=new ProcessStartInfo(Path.Combine(root,"engine","ScreenBridge.exe")){WorkingDirectory=Path.Combine(root,"engine"),UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};
    DataReceivedEventHandler output=(s,e)=>{if(e.Data==null)return;try{lock(json)File.AppendAllText(log,e.Data+Environment.NewLine);}catch{};if(!closing&&IsHandleCreated)try{BeginInvoke((Action)(()=>{if(e.Data.StartsWith("Streaming"))Status("正在显示 · 修改素材、主题和叠加内容会实时更新");else if(!e.Data.StartsWith("Loaded:")&&!e.Data.StartsWith("AIO")&&!e.Data.StartsWith("DS916"))Status(e.Data);} ));}catch{}};p.OutputDataReceived+=output;p.ErrorDataReceived+=output;p.Start();bridge=p;bridgeSignature=TransportSignature();p.BeginOutputReadLine();p.BeginErrorReadLine();Status("正在连接两块屏幕…");
-  }catch(Exception e){Status(e.Message);MessageBox.Show(this,e.Message,"无法开始显示",MessageBoxButtons.OK,MessageBoxIcon.Information);}finally{starting=false;}}
+  }catch(Exception e){Status(e.Message);if(!launchAtLogon)MessageBox.Show(this,e.Message,"无法开始显示",MessageBoxButtons.OK,MessageBoxIcon.Information);}finally{starting=false;}}
  void StopOutput(){if(bridge==null)return;try{File.WriteAllText(Path.Combine(root,"engine","stop.flag"),"stop");if(!bridge.WaitForExit(2500))bridge.Kill();}catch{}finally{bridge.Dispose();bridge=null;}Status("已停止发送 · 预览仍可编辑");}
  void CheckBridge(){if(bridge!=null&&bridge.HasExited){int code=bridge.ExitCode;bridge.Dispose();bridge=null;Status("显示进程已退出（"+code+"），详情见 last-session.log；修正后重新开始。");}start.Enabled=bridge==null;stop.Enabled=bridge!=null;}
  void Export(){Save();using(var d=new SaveFileDialog{Filter="配置文件|*.json",FileName="screen-studio-profile.json"})if(d.ShowDialog()==DialogResult.OK)File.Copy(Path.Combine(root,"settings.json"),d.FileName,true);}
- void Import(){if(lighting.Busy){Status("灯光正在更新，请稍后导入配置。");return;}using(var d=new OpenFileDialog{Filter="配置文件|*.json"})if(d.ShowDialog()==DialogResult.OK){try{var value=json.Deserialize<AppSettings>(File.ReadAllText(d.FileName));if(value==null||value.aio==null||value.side==null||value.fps<1||value.fps>15)throw new Exception("配置格式不正确");importing=true;StopOutput();aio.Apply(value.aio);side.Apply(value.side);fps.Value=value.fps;auto.Checked=value.startOnOpen;settings.lighting=value.lighting??new LightingSettings();settings.lighting.Normalize();lighting.LoadSettings(settings.lighting);Save();Status("配置已导入；点击开始显示。灯光设置需到机箱灯光页应用。");}catch(Exception e){MessageBox.Show(this,e.Message,"导入失败");}finally{importing=false;}}}
+ void Import(){if(lighting.Busy){Status("灯光正在更新，请稍后导入配置。");return;}using(var d=new OpenFileDialog{Filter="配置文件|*.json"})if(d.ShowDialog()==DialogResult.OK){try{var value=json.Deserialize<AppSettings>(File.ReadAllText(d.FileName));if(value==null||value.aio==null||value.side==null||value.fps<1||value.fps>15)throw new Exception("配置格式不正确");importing=true;StopOutput();aio.Apply(value.aio);side.Apply(value.side);fps.Value=value.fps;auto.Checked=value.startOnOpen;settings.startupToTray=value.startupToTray;settings.lighting=value.lighting??new LightingSettings();settings.lighting.Normalize();lighting.LoadSettings(settings.lighting);Save();Status("配置已导入；点击开始显示。灯光设置需到机箱灯光页应用。");}catch(Exception e){MessageBox.Show(this,e.Message,"导入失败");}finally{importing=false;}}}
  [STAThread]public static int Main(string[] args){
   Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
   if(args.Length==2&&args[0]=="--theme-previews"){ThemeCatalog.Export(args[1]);return 0;}
   if(args.Contains("--smoke")){using(var f=new Studio(true)){if(args.Contains("--output"))f.settings.startOnOpen=true;f.Show();Application.DoEvents();var timer=new System.Windows.Forms.Timer{Interval=10000};timer.Tick+=(s,e)=>{timer.Stop();using(var shot=new Bitmap(f.Width,f.Height)){f.DrawToBitmap(shot,new Rectangle(0,0,f.Width,f.Height));shot.Save(Path.Combine(f.root,"interface-preview.png"),ImageFormat.Png);}f.Close();};timer.Start();Application.Run(f);}return 0;}
-  bool created;using(var mutex=new Mutex(true,@"Local\JonsboScreenStudio",out created)){if(!created){MessageBox.Show("Screen Studio 已经运行，请从系统托盘打开。");return 1;}try{Application.Run(new Studio());return 0;}catch(Exception e){File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"crash.log"),e.ToString());MessageBox.Show(e.Message,"Screen Studio 错误");return 1;}}
+  bool created;using(var mutex=new Mutex(true,@"Local\JonsboScreenStudio",out created)){if(!created){if(!args.Contains("--autostart"))MessageBox.Show("Screen Studio 已经运行，请从系统托盘打开。");return 1;}try{Application.Run(new Studio(false,args.Contains("--autostart")));return 0;}catch(Exception e){File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"crash.log"),e.ToString());MessageBox.Show(e.Message,"Screen Studio 错误");return 1;}}
  }
 }
 
