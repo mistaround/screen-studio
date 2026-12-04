@@ -18,6 +18,9 @@ Windows 原生双屏工作台：为 **JONSBO TX-360A 水冷屏 + DS916 侧屏**�
 - 图片适配、裁切、拉伸、安装旋转、软件亮度、随机播放和定时切换。
 - 时钟、日期、自定义文字、CPU / RAM 占用、网络流量、NVIDIA GPU 占用及温度。
 - 实时预览、拖入素材、系统托盘、配置导入导出。
+- App、窗口和托盘使用同一套双屏图标。
+- “实时监控”显示上下行速率、CPU/GPU、内存、系统盘余量和开机时长。可按网卡筛选，并在任一屏幕启用“网速与 Codex 状态条”。
+- “调试模式”开启后显示“调试记录”，查看设备、传输和灯光诊断。关闭后清空本次记录。
 - 主板灯光：预设/自选颜色、0–100% 亮度、关灯、跟随任一屏幕主题配色。
 - 可选择登录 Windows 后自启动、最小化到托盘，以及恢复双屏和灯光。
 
@@ -65,14 +68,18 @@ C:\Program Files (x86)\JONSBO-AIO\dll\x64\MSDISPLAYSDKWRRAPER.dll
 
 灯光模块只发送身份查询和临时常亮/提交命令，不写固件、Flash、灯珠数量或校准数据。没有水泵或风扇转速控制。
 
+## Codex 用量
+
+在“实时监控”中勾选“启用 Codex 用量监控”。程序使用已登录的 Codex CLI，每两分钟通过官方 App Server 查询账号额度。界面显示服务返回的额度窗口、已用百分比和重置时间。查询失败时会尝试近期本机快照或最近一次会话的累计 tokens。额度窗口过期后显示待更新。此功能默认关闭。接口说明见 [Codex App Server](https://learn.chatgpt.com/docs/app-server#6-rate-limits-chatgpt)。
+
 ## 限制与排错
 
 - 没有 CPU 温度驱动、逐灯珠动画、音乐律动、显卡/内存 RGB、自由拖拽仪表盘编辑器。
 - 不修改两块屏幕通电时的开机动画；静态末帧可能在停止发送后保留。
 - 原厂 SDK/驱动需要保留，但 JONSBO-AIO 主程序需退出，避免占用。
 - 无 GPU 数据显示 `—`；虚拟网络接口可能造成网络流量重复计数。
-- 设备拔插或连接失败时，停止显示后重试；查看本地 `last-session.log`。
-- 灯光提示“已发送”表示 USB 调用成功，实际颜色以硬件为准；详情见本地 `lighting-session.log`。
+- 设备拔插或连接失败时，停止显示后重试。
+- 如果需要设备与传输详情，先开启“调试模式”，再重现问题并查看“调试记录”。
 - 图片/视频路径保存在本地配置，导出配置不打包素材。请勿直接公开个人配置或诊断日志。
 
 ## 源码结构
@@ -81,6 +88,8 @@ C:\Program Files (x86)\JONSBO-AIO\dll\x64\MSDISPLAYSDKWRRAPER.dll
 ScreenStudio.cs          WinForms 界面、媒体播放、监控与配置
 Themes.cs                六套主题渲染
 Lighting.cs              限定型号的 Windows HID 灯光接口
+Monitor.cs               网卡速率、Codex 额度快照和监控页
+ScreenStudio.ico         双屏应用图标
 engine/ScreenBridge.cs   水冷 SDK / 侧屏串口通信
 engine/aio-timing.json   本机验证的水冷屏时序配置
 themes/assets/          明日香主题插画与生成提示词

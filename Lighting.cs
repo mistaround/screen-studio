@@ -86,9 +86,13 @@ public static class LightingProtocol {
 public sealed class LightingPanel : UserControl {
  LightingSettings state;readonly Func<int,string> theme;readonly Action<LightingSettings> saved;
  readonly FlowLayoutPanel editor;readonly TextBox hex;readonly TrackBar brightness;readonly Label level,feedback,themeLabel;readonly Panel swatch;readonly CheckBox follow,restore;readonly ComboBox source;
- bool loading,busy;LightingSettings pending;string lastTheme;readonly string log;
- public LightingPanel(LightingSettings value,Func<int,string> theme,Action<LightingSettings> saved,string root){
-  this.theme=theme;this.saved=saved;log=Path.Combine(root,"lighting-session.log");Dock=DockStyle.Fill;BackColor=Color.FromArgb(20,27,39);ForeColor=Color.FromArgb(228,237,247);AutoScroll=true;Padding=new Padding(28);
+ bool loading,busy;LightingSettings pending;string lastTheme;
+ readonly Action<string> diagnostic;
+ readonly Func<bool> debugEnabled;
+ readonly Button detectButton;
+ public LightingPanel(LightingSettings value,Func<int,string> theme,Action<LightingSettings> saved,string root,Func<bool> debugEnabled=null,Action<string> diagnostic=null){
+  this.theme=theme;this.saved=saved;this.debugEnabled=debugEnabled??(()=>false);this.diagnostic=diagnostic??(_=>{});
+  Dock=DockStyle.Fill;BackColor=Color.FromArgb(20,27,39);ForeColor=Color.FromArgb(228,237,247);AutoScroll=true;Padding=new Padding(28);
   editor=new FlowLayoutPanel{Dock=DockStyle.Top,AutoSize=true,FlowDirection=FlowDirection.TopDown,WrapContents=false};Controls.Add(editor);
   editor.Controls.Add(Label("机箱灯光",42,18));editor.Controls.Add(Label("主板与接在主板上的风扇 / 灯带 · 统一常亮配色",32,10));
   var colors=Row(48);foreach(var item in new[]{new[]{"明日香红","#FF301C"},new[]{"极光青","#64ECDF"},new[]{"琥珀金","#FFC063"},new[]{"冷白","#DCE2ED"},new[]{"EVA 紫","#9254FF"}}){string name=item[0],code=item[1];var button=Button(name,()=>{follow.Checked=false;hex.Text=code;});colors.Controls.Add(button);}editor.Controls.Add(colors);
@@ -97,7 +101,7 @@ public sealed class LightingPanel : UserControl {
   follow=new CheckBox{Text="跟随屏幕主题配色",AutoSize=true,Margin=new Padding(3,12,3,8)};editor.Controls.Add(follow);
   source=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,Width=220,AccessibleName="灯光跟随来源"};source.Items.AddRange(new[]{"跟随水冷屏主题","跟随侧屏主题"});editor.Controls.Add(source);themeLabel=Label("",32,10);editor.Controls.Add(themeLabel);
   restore=new CheckBox{Text="打开 App 时恢复灯光设置",AutoSize=true,Margin=new Padding(3,10,3,16)};editor.Controls.Add(restore);
-  var actions=Row(50);actions.Controls.Add(Button("应用灯光",()=>Request(true)));actions.Controls.Add(Button("关灯",()=>Request(false)));actions.Controls.Add(Button("检测控制器",()=>Detect()));editor.Controls.Add(actions);
+  var actions=Row(50);actions.Controls.Add(Button("应用灯光",()=>Request(true)));actions.Controls.Add(Button("关灯",()=>Request(false)));detectButton=Button("检测控制器",()=>Detect());actions.Controls.Add(detectButton);editor.Controls.Add(actions);
   feedback=Label("尚未发送灯光设置",64,10);editor.Controls.Add(feedback);
   editor.Controls.Add(Label("调色后点击“应用灯光”。开启主题联动后，切换所选屏幕的主题会自动调色。\n关灯后联动暂停，点击“应用灯光”重新亮灯。退出 App 后不会主动改变灯光。\n如颜色被 GCC / RGB Fusion 改回，请退出其灯光控制再试。显卡、内存灯暂未接入。",90,9));
   hex.TextChanged+=(s,e)=>Preview();brightness.ValueChanged+=(s,e)=>Preview();follow.CheckedChanged+=(s,e)=>{if(loading)return;state.followTheme=follow.Checked;RememberOptions();RefreshThemeLabel();if(follow.Checked){hex.Text=LightingProtocol.Hex(LightingProtocol.ThemeColor(theme(source.SelectedIndex)));Request(state.on);}};
@@ -120,10 +124,10 @@ public sealed class LightingPanel : UserControl {
  }
  async void ApplyPending(){
   busy=true;editor.Enabled=false;try{while(pending!=null&&!IsDisposed){var desired=pending;pending=null;feedback.Text="正在发送灯光设置…";
-   try{string device=await Task.Run(()=>LightingProtocol.Apply(desired));if(IsDisposed)return;state=desired;saved(state.Copy());hex.Text=state.color;feedback.Text=(state.on&&state.brightness>0?"已发送常亮 "+state.color+" · "+state.brightness+"%":"已发送关灯指令")+"\n"+device;Log(feedback.Text);}
-   catch(Exception e){if(IsDisposed)return;feedback.Text="灯光未应用："+e.Message;Log(feedback.Text);}
+   try{string device=await Task.Run(()=>LightingProtocol.Apply(desired));if(IsDisposed)return;state=desired;saved(state.Copy());hex.Text=state.color;feedback.Text=state.on&&state.brightness>0?"已应用 "+state.color+" · "+state.brightness+"%":"已关灯";diagnostic(feedback.Text+" · "+device);}
+   catch(Exception e){if(IsDisposed)return;feedback.Text="灯光未应用，请检查控制器连接";diagnostic(e.ToString());}
   }}finally{busy=false;if(!IsDisposed)editor.Enabled=true;}
  }
- async void Detect(){if(busy)return;busy=true;editor.Enabled=false;try{string info=await Task.Run(()=>{using(var d=FusionHid.Open())return d.Description;});if(!IsDisposed)feedback.Text="已检测到："+info+"\n检测不会改变灯光";}catch(Exception e){if(!IsDisposed)feedback.Text="检测失败："+e.Message;}finally{busy=false;if(!IsDisposed)editor.Enabled=true;}}
- void Log(string text){try{File.AppendAllText(log,DateTime.Now.ToString("s")+" "+text.Replace("\n"," | ")+Environment.NewLine);}catch{}}
+ public void UpdateDebug(){detectButton.Visible=debugEnabled();}
+ async void Detect(){if(busy||!debugEnabled())return;busy=true;editor.Enabled=false;try{string info=await Task.Run(()=>{using(var d=FusionHid.Open())return d.Description;});if(!IsDisposed){feedback.Text="已检测到灯光控制器";diagnostic(info);}}catch(Exception e){if(!IsDisposed){feedback.Text="检测失败";diagnostic(e.ToString());}}finally{busy=false;if(!IsDisposed)editor.Enabled=true;}}
 }
