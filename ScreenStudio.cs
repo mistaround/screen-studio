@@ -14,12 +14,16 @@ using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
 public class ScreenSettings {
+ public bool modular=false;
+ public List<ScreenModule> modules=new List<ScreenModule>();
+ public ScreenSettings Copy(){return (ScreenSettings)MemberwiseClone();}
  public bool enabled=true,clock=true,date=true,stats=true,shuffle=false,monitorStrip=false;
  public int fit=1,brightness=100,rotation=0,interval=30,position=2;
  public string text="",theme="深海蓝";
  public List<string> files=new List<string>();
 }
 public class AppSettings {
+ public List<ScreenScene> scenes=new List<ScreenScene>();
  public int fps=5; public bool startOnOpen=false; public bool startupToTray=true;
  public bool debugMode=false,codexUsage=false;
  public string networkAdapter="";
@@ -128,7 +132,7 @@ public sealed class DisplayEditor : UserControl {
  void RemoveFile(){int selected=List.SelectedIndex;if(selected<0)return;List.Items.RemoveAt(selected);Sync();if(List.Items.Count==0){CloseMedia();index=-1;}else LoadMedia(Math.Min(selected,List.Items.Count-1));if(Changed!=null)Changed();}
  void MoveItem(int delta){int i=List.SelectedIndex,j=i+delta;if(i<0||j<0||j>=List.Items.Count)return;var item=List.Items[i];List.Items.RemoveAt(i);List.Items.Insert(j,item);List.SelectedIndex=j;Sync();if(Changed!=null)Changed();}
  public void Sync(){State.enabled=Enabled.Checked;State.clock=Clock.Checked;State.date=Date.Checked;State.stats=Stats.Checked;State.monitorStrip=MonitorStrip.Checked;State.shuffle=Shuffle.Checked;State.fit=Fit.SelectedIndex;State.rotation=W>H?(Rotate.SelectedIndex==0?90:270):Rotate.SelectedIndex*90;State.theme=Theme.Text;State.position=Position.SelectedIndex;State.text=Caption.Text;State.brightness=Brightness.Value;State.interval=(int)Interval.Value;State.files=List.Items.Cast<MediaItem>().Select(x=>x.Path).ToList();}
- public void Apply(ScreenSettings s){CloseMedia();index=-1;List.Items.Clear();Enabled.Checked=s.enabled;Clock.Checked=s.clock;Date.Checked=s.date;Stats.Checked=s.stats;MonitorStrip.Checked=s.monitorStrip;Shuffle.Checked=s.shuffle;Fit.SelectedIndex=Math.Max(0,Math.Min(2,s.fit));Rotate.SelectedIndex=W>H?(s.rotation==90?0:1):Math.Max(0,Math.Min(3,s.rotation/90));Position.SelectedIndex=Math.Max(0,Math.Min(2,s.position));Theme.SelectedItem=s.theme;Caption.Text=s.text;Brightness.Value=Math.Max(10,Math.Min(100,s.brightness));Interval.Value=Math.Max(3,Math.Min(3600,s.interval));if(s.files!=null)foreach(string path in s.files)List.Items.Add(new MediaItem(path));Sync();if(List.Items.Count>0)LoadMedia(0);}
+ public void Apply(ScreenSettings s){State.modular=s.modular;State.modules=ModuleCatalog.Clean(s.modules);CloseMedia();index=-1;List.Items.Clear();Enabled.Checked=s.enabled;Clock.Checked=s.clock;Date.Checked=s.date;Stats.Checked=s.stats;MonitorStrip.Checked=s.monitorStrip;Shuffle.Checked=s.shuffle;Fit.SelectedIndex=Math.Max(0,Math.Min(2,s.fit));Rotate.SelectedIndex=W>H?(s.rotation==90?0:1):Math.Max(0,Math.Min(3,s.rotation/90));Position.SelectedIndex=Math.Max(0,Math.Min(2,s.position));Theme.SelectedItem=s.theme;Caption.Text=s.text;Brightness.Value=Math.Max(10,Math.Min(100,s.brightness));Interval.Value=Math.Max(3,Math.Min(3600,s.interval));if(s.files!=null)foreach(string path in s.files)List.Items.Add(new MediaItem(path));Sync();if(List.Items.Count>0)LoadMedia(0);}
  public void Next(){if(List.Items.Count==0)return;LoadMedia(State.shuffle&&List.Items.Count>1?random.Next(List.Items.Count):(index+1)%List.Items.Count);}
  public void Reload(){if(index>=0&&index<List.Items.Count)LoadMedia(index);}
  public void CloseMedia(){if(media!=null){media.Dispose();media=null;}loaded="";}
@@ -140,8 +144,11 @@ public sealed class DisplayEditor : UserControl {
    Color accent=State.theme=="薄荷绿"?Color.FromArgb(91,225,180):State.theme=="暖橙"?Color.FromArgb(255,172,98):State.theme=="极简白"?Color.FromArgb(220,226,237):Color.FromArgb(108,182,245);
    if(ThemeCatalog.Contains(State.theme))ThemeCatalog.Background(g,W,H,State.theme);else using(var brush=new LinearGradientBrush(new Rectangle(0,0,W,H),Color.FromArgb(12,21,37),Color.FromArgb(28,49,70),45))g.FillRectangle(brush,0,0,W,H);
    if(media!=null){using(Bitmap frame=media.Snapshot()){if(frame!=null){double scale=State.fit==1?Math.Max((double)W/frame.Width,(double)H/frame.Height):Math.Min((double)W/frame.Width,(double)H/frame.Height);int dw=State.fit==2?W:(int)Math.Round(frame.Width*scale),dh=State.fit==2?H:(int)Math.Round(frame.Height*scale);g.DrawImage(frame,new Rectangle((W-dw)/2,(H-dh)/2,dw,dh));}}}
-   if(ThemeCatalog.Contains(State.theme))ThemeCatalog.Overlay(g,W,H,State,sensors,media!=null,DateTime.Now);else DrawOverlay(g,accent);
-   if(State.monitorStrip)DrawMonitorStrip(g);
+   if(State.modular)ModuleCatalog.Draw(g,new Rectangle(0,0,W,H),State.modules,sensors,LightingProtocol.ThemeColor(State.theme),DateTime.Now);
+   else{
+    if(ThemeCatalog.Contains(State.theme))ThemeCatalog.Overlay(g,W,H,State,sensors,media!=null,DateTime.Now);else DrawOverlay(g,accent);
+    if(State.monitorStrip)DrawMonitorStrip(g);
+   }
    if(State.brightness<100)using(var dim=new SolidBrush(Color.FromArgb((100-State.brightness)*255/100,0,0,0)))g.FillRectangle(dim,0,0,W,H);
   }
   if(media!=null&&!String.IsNullOrWhiteSpace(media.Error))Info.Text=DebugEnabled()?"素材无法播放 · "+media.Error:"素材无法播放，请检查文件和解码器";else Info.Text=(String.IsNullOrEmpty(loaded)?"内置主题 · "+State.theme:Path.GetFileName(loaded)+" · "+State.theme)+"\n"+(State.enabled?"已启用":"此屏幕已停用")+" · 正向预览 · "+W+" × "+H;
@@ -181,7 +188,7 @@ public sealed class DisplayEditor : UserControl {
 
 public sealed class Studio : Form {
  readonly string root=AppDomain.CurrentDomain.BaseDirectory;AppSettings settings;Sensors sensors=new Sensors();DisplayEditor aio,side;LightingPanel lighting;bool importing;
- TabControl tabs;TabPage debugPage;TextBox debugText;CheckBox debugToggle;MonitorPage monitor;
+ TabControl tabs;TabPage debugPage;TextBox debugText;CheckBox debugToggle;MonitorPage monitor;SceneEditor sceneEditor;
  readonly Queue<string> debugLines=new Queue<string>();
  volatile bool debugEnabled;
  System.Windows.Forms.Timer renderTimer=new System.Windows.Forms.Timer(),sampleTimer=new System.Windows.Forms.Timer(),saveTimer=new System.Windows.Forms.Timer();
@@ -189,6 +196,9 @@ public sealed class Studio : Form {
  readonly JavaScriptSerializer json=new JavaScriptSerializer();
  public Studio(bool testing=false,bool startup=false){launchAtLogon=startup;Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath)??SystemIcons.Application;Text="Screen Studio · 双屏工作台";Width=1180;Height=900;MinimumSize=new Size(1050,780);StartPosition=FormStartPosition.CenterScreen;BackColor=Color.FromArgb(14,20,31);ForeColor=Color.FromArgb(228,237,247);Font=new Font("Microsoft YaHei UI",9);AutoScaleMode=AutoScaleMode.Dpi;
   try{settings=json.Deserialize<AppSettings>(File.ReadAllText(Path.Combine(root,"settings.json")));}catch{settings=new AppSettings();}if(settings==null)settings=new AppSettings();settings.fps=Math.Max(1,Math.Min(15,settings.fps));if(testing)settings.startOnOpen=false;
+  settings.aio=ScreenScene.CopyScreen(settings.aio??new ScreenSettings{rotation=90});
+  settings.side=ScreenScene.CopyScreen(settings.side??new ScreenSettings{rotation=270});
+  settings.scenes=ScreenScene.Clean(settings.scenes);
   var layout=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=3};layout.RowStyles.Add(new RowStyle(SizeType.Absolute,112));layout.RowStyles.Add(new RowStyle(SizeType.Percent,100));layout.RowStyles.Add(new RowStyle(SizeType.Absolute,66));Controls.Add(layout);
   var masthead=new Panel{Dock=DockStyle.Fill,BackColor=Color.FromArgb(22,32,48)};
   masthead.Controls.Add(new Label{Text="Screen Studio",Left=55,Top=7,Width=205,Height=44,Font=new Font("Segoe UI",21,FontStyle.Bold)});
@@ -205,13 +215,32 @@ public sealed class Studio : Form {
   sensors.NetworkAdapter=settings.networkAdapter;sensors.CodexEnabled=settings.codexUsage;
   monitor=new MonitorPage(name=>{settings.networkAdapter=name;sensors.NetworkAdapter=name;Save();}, enabled=>{settings.codexUsage=enabled;sensors.CodexEnabled=enabled;if(enabled)sensors.SampleCodex();else sensors.Usage=null;Save();});
   var monitorTab=new TabPage("实时监控");monitorTab.Controls.Add(monitor);tabs.TabPages.Add(monitorTab);
+  sceneEditor=new SceneEditor(sensors,CaptureScene,()=>settings.lighting.Copy(),()=>settings.scenes,Save,ApplyScene);
+  var sceneTab=new TabPage("场景编辑器");sceneTab.Controls.Add(sceneEditor);tabs.TabPages.Add(sceneTab);
   debugPage=new TabPage("调试记录");debugText=new TextBox{Dock=DockStyle.Fill,Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Vertical,BackColor=Color.FromArgb(16,24,37),ForeColor=Color.Gainsboro,Font=new Font("Consolas",10)};debugPage.Controls.Add(debugText);
   var bottom=new FlowLayoutPanel{Dock=DockStyle.Fill,Padding=new Padding(24,12,8,8)};status=new Label{Text="就绪 · 先退出 JONSBO-AIO，再开始显示",Width=590,Height=40};auto=new CheckBox{Text="打开本 App 时自动显示",Checked=settings.startOnOpen,AutoSize=true};bottom.Controls.Add(status);bottom.Controls.Add(auto);debugToggle=new CheckBox{Text="调试模式",Checked=settings.debugMode,AutoSize=true};bottom.Controls.Add(debugToggle);layout.Controls.Add(bottom,0,2);
   debugToggle.CheckedChanged+=(s,e)=>{SetDebug(debugToggle.Checked);Save();Render();};SetDebug(debugToggle.Checked);
   aio.Changed=Changed;side.Changed=Changed;auto.CheckedChanged+=(s,e)=>Changed();fps.ValueChanged+=(s,e)=>{settings.fps=(int)fps.Value;renderTimer.Interval=1000/settings.fps;aio.Reload();side.Reload();Changed();};
-  renderTimer.Interval=1000/settings.fps;renderTimer.Tick+=(s,e)=>Render();renderTimer.Start();sampleTimer.Interval=1000;sampleTimer.Tick+=(s,e)=>{sensors.Sample();if(samples%5==0)sensors.SampleGpu();if(settings.codexUsage&&samples%120==0)sensors.SampleCodex();samples++;monitor.UpdateReadings(sensors,settings);RefreshDebug();CheckBridge();};sampleTimer.Start();sensors.Sample();
+  renderTimer.Interval=1000/settings.fps;renderTimer.Tick+=(s,e)=>Render();renderTimer.Start();sampleTimer.Interval=1000;sampleTimer.Tick+=(s,e)=>{sensors.Sample();if(samples%5==0)sensors.SampleGpu();if(settings.codexUsage&&samples%120==0)sensors.SampleCodex();samples++;monitor.UpdateReadings(sensors,settings);sceneEditor.RefreshLive();RefreshDebug();CheckBridge();};sampleTimer.Start();sensors.Sample();
   saveTimer.Interval=800;saveTimer.Tick+=(s,e)=>{saveTimer.Stop();Save();if(bridge!=null&&bridgeSignature!=TransportSignature()){StopOutput();StartOutput();}};
-  tray=new NotifyIcon{Icon=Icon,Text="Screen Studio",Visible=true};var menu=new ContextMenuStrip();menu.Items.Add("打开工作台",null,(s,e)=>Restore());menu.Items.Add("开始显示",null,(s,e)=>StartOutput());menu.Items.Add("停止显示",null,(s,e)=>StopOutput());menu.Items.Add("退出",null,(s,e)=>{closing=true;Close();});tray.ContextMenuStrip=menu;tray.DoubleClick+=(s,e)=>Restore();
+  tray=new NotifyIcon{Icon=Icon,Text="Screen Studio",Visible=true};
+  var menu=new ContextMenuStrip();
+  menu.Items.Add("打开工作台",null,(s,e)=>Restore());
+  menu.Items.Add("开始显示",null,(s,e)=>StartOutput());
+  menu.Items.Add("停止显示",null,(s,e)=>StopOutput());
+  var sceneMenu=new ToolStripMenuItem("切换双屏场景");
+  sceneMenu.DropDownOpening+=(s,e)=>{
+   while(sceneMenu.DropDownItems.Count>0)sceneMenu.DropDownItems[0].Dispose();
+   foreach(var entry in new[]{ModuleCatalog.Starter(false),ModuleCatalog.Starter(true)}.Concat(settings.scenes)){
+    ScreenScene choice=entry;
+    sceneMenu.DropDownItems.Add(choice.name.Replace("&","&&"),null,(sender,args)=>{
+     if(!ApplyScene(choice.Copy()))tray.ShowBalloonTip(2200,"Screen Studio","灯光正在更新，请稍后切换场景。",ToolTipIcon.Info);
+    });
+   }
+  };
+  sceneMenu.DropDownItems.Add("场景");menu.Items.Add(sceneMenu);
+  menu.Items.Add("退出",null,(s,e)=>{closing=true;Close();});
+  tray.ContextMenuStrip=menu;tray.DoubleClick+=(s,e)=>Restore();
   Resize+=(s,e)=>{if(WindowState==FormWindowState.Minimized)Hide();};FormClosing+=(s,e)=>{closing=true;renderTimer.Stop();sampleTimer.Stop();saveTimer.Stop();Save();StopOutput();tray.Visible=false;tray.Dispose();sensors.Dispose();};
   Shown+=(s,e)=>{Render();Action resume=()=>{if(closing)return;if(settings.startOnOpen)StartOutput();if(!testing)lighting.RestoreOnOpen();};if(startup&&!testing){if(settings.startupToTray){WindowState=FormWindowState.Minimized;Hide();}var delay=new System.Windows.Forms.Timer{Interval=10000};delay.Tick+=(a,b)=>{delay.Stop();delay.Dispose();resume();};FormClosed+=(a,b)=>delay.Dispose();delay.Start();}else resume();};
  }
@@ -238,6 +267,22 @@ public sealed class Studio : Form {
    var save=new Button{Text="保存",Left=410,Top=215,Width=85};dialog.Controls.Add(save);save.Click+=(s,e)=>{try{StartupRegistration.Set(enabled.Checked,Application.ExecutablePath);settings.startupToTray=hidden.Checked;auto.Checked=display.Checked;Save();Status(enabled.Checked?"已启用登录 Windows 后自动启动":"已关闭开机启动");dialog.Close();}catch(Exception ex){MessageBox.Show(dialog,ex.Message,"无法保存启动项");}};dialog.ShowDialog(this);
   }}catch(Exception e){MessageBox.Show(this,e.Message,"无法读取启动项");}
  }
+ ScreenScene CaptureScene(){
+  aio.Sync();side.Sync();return ScreenScene.Current(settings.aio,settings.side);
+ }
+ bool ApplyScene(ScreenScene scene){
+  if(lighting.Busy)return false;
+  scene.aio.enabled=settings.aio.enabled;scene.side.enabled=settings.side.enabled;
+  scene.aio.rotation=settings.aio.rotation;scene.side.rotation=settings.side.rotation;
+  importing=true;
+  try{aio.Apply(scene.aio);side.Apply(scene.side);}
+  finally{importing=false;}
+  if(scene.lights!=null){
+   scene.lights.restoreOnOpen=settings.lighting.restoreOnOpen;
+   lighting.LoadSettings(scene.lights);lighting.Request(scene.lights.on);
+  }else lighting.LoadSettings(settings.lighting);
+  Save();Render();Status("已应用双屏场景 · "+scene.name);return true;
+ }
  void ApplyTheme(string name){aio.Theme.SelectedItem=name;side.Theme.SelectedItem=name;Save();Render();Status("已应用双屏主题："+name+" · 各屏也可独立选择");}
  void Restore(){launchAtLogon=false;Show();WindowState=FormWindowState.Normal;Activate();}
  void Changed(){saveTimer.Stop();saveTimer.Start();if(lighting!=null&&!importing)lighting.ThemeChanged();}
@@ -257,7 +302,7 @@ public sealed class Studio : Form {
  void StopOutput(){if(bridge==null)return;try{File.WriteAllText(Path.Combine(root,"engine","stop.flag"),"stop");if(!bridge.WaitForExit(2500))bridge.Kill();}catch{}finally{bridge.Dispose();bridge=null;}Status("已停止发送 · 预览仍可编辑");}
  void CheckBridge(){if(bridge!=null&&bridge.HasExited){int code=bridge.ExitCode;bridge.Dispose();bridge=null;DebugLine("显示进程退出码："+code);Status("显示已中断，请检查 USB 连接并重试");}start.Enabled=bridge==null;stop.Enabled=bridge!=null;}
  void Export(){Save();using(var d=new SaveFileDialog{Filter="配置文件|*.json",FileName="screen-studio-profile.json"})if(d.ShowDialog()==DialogResult.OK)File.Copy(Path.Combine(root,"settings.json"),d.FileName,true);}
- void Import(){if(lighting.Busy){Status("灯光正在更新，请稍后导入配置。");return;}using(var d=new OpenFileDialog{Filter="配置文件|*.json"})if(d.ShowDialog()==DialogResult.OK){try{var value=json.Deserialize<AppSettings>(File.ReadAllText(d.FileName));if(value==null||value.aio==null||value.side==null||value.fps<1||value.fps>15)throw new Exception("配置格式不正确");importing=true;StopOutput();aio.Apply(value.aio);side.Apply(value.side);fps.Value=value.fps;auto.Checked=value.startOnOpen;settings.startupToTray=value.startupToTray;settings.networkAdapter=value.networkAdapter??"";sensors.NetworkAdapter=settings.networkAdapter;sensors.CodexEnabled=settings.codexUsage;settings.lighting=value.lighting??new LightingSettings();settings.lighting.Normalize();lighting.LoadSettings(settings.lighting);Save();Status("配置已导入；点击开始显示。灯光设置需到机箱灯光页应用。");}catch(Exception e){MessageBox.Show(this,e.Message,"导入失败");}finally{importing=false;}}}
+ void Import(){if(lighting.Busy){Status("灯光正在更新，请稍后导入配置。");return;}using(var d=new OpenFileDialog{Filter="配置文件|*.json"})if(d.ShowDialog()==DialogResult.OK){try{var value=json.Deserialize<AppSettings>(File.ReadAllText(d.FileName));if(value==null||value.aio==null||value.side==null||value.fps<1||value.fps>15)throw new Exception("配置格式不正确");importing=true;StopOutput();aio.Apply(ScreenScene.CopyScreen(value.aio));side.Apply(ScreenScene.CopyScreen(value.side));fps.Value=value.fps;auto.Checked=value.startOnOpen;settings.startupToTray=value.startupToTray;settings.networkAdapter=value.networkAdapter??"";sensors.NetworkAdapter=settings.networkAdapter;sensors.CodexEnabled=settings.codexUsage;settings.lighting=value.lighting??new LightingSettings();settings.lighting.Normalize();lighting.LoadSettings(settings.lighting);settings.scenes=ScreenScene.Clean(value.scenes);sceneEditor.ResetFromCurrent();Save();Status("配置已导入；点击开始显示。灯光设置需到机箱灯光页应用。");}catch(Exception e){MessageBox.Show(this,e.Message,"导入失败");}finally{importing=false;}}}
  [STAThread]public static int Main(string[] args){
   Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
   if(args.Length==2&&args[0]=="--theme-previews"){ThemeCatalog.Export(args[1]);return 0;}
